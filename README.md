@@ -1,6 +1,6 @@
 # Reality View: a learned world model inside CARLA
 
-A small, single-GPU version of the "neural world simulator" idea:
+Replicating Tesla's reality View
 
 ```
 camera frame ──► V-JEPA 2 encoder (frozen) ──► 16x16x1024 latent ─┐
