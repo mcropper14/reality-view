@@ -1,0 +1,14 @@
+# Large generated files: datasets (~43 GB), checkpoints, videos
+data/
+runs/
+runs_*/
+renders/
+*.pt
+*.npy
+*.npz
+*.mp4
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

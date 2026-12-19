@@ -1,0 +1,112 @@
+# Reality View — CARLA world model (V-JEPA 2 encoder + action-conditioned predictor + diffusion decoder)
+
+carla:
+  host: localhost
+  port: 2000
+  tm_port: 8000
+  timeout: 120.0
+  fps: 10                     # simulation / recording rate (synchronous mode)
+  image_size: 256             # square RGB camera, matches V-JEPA 2 ViT-L/256
+  fov: 90
+  camera_pos: [1.5, 0.0, 1.4] # x forward, y right, z up (m) relative to the ego vehicle
+  ego_blueprint: vehicle.tesla.model3
+
+collect:
+  out_dir: data/raw
+  towns: [Town01, Town02, Town03, Town04, Town05, Town10HD_Opt]   # Town06/07 need CARLA's AdditionalMaps package
+  episodes_per_town: 5
+  frames_per_episode: 1000    # 100 s at 10 Hz
+  warmup_ticks: 30
+  num_npc_vehicles: 40
+  perturb_prob: 0.02          # per tick chance to take over from autopilot with a noisy control
+  perturb_ticks: [3, 10]      # how long a perturbation lasts (ticks); gives the model diverse actions
+  max_idle_frames: 150        # end an episode after 15 s standing still
+  min_frames: 100             # drop episodes shorter than this
+
+encode:
+  out_dir: data/latents
+  vjepa_repo: facebook/vjepa2-vitl-fpc64-256
+  vae_repo: stabilityai/sd-vae-ft-mse
+  batch_size: 32
+
+predictor:
+  out_dir: runs/predictor
+  context: 4                  # frames of history the model sees
+  stride: 2                   # 10 Hz / 2 = 5 Hz model step (0.2 s)
+  rollout_steps: 3            # extra loss on the model's own autoregressive predictions (steadier dreams)
+  dim: 512
+  depth: 12
+  heads: 8
+  dropout: 0.1                # regularisation against memorising episodes (0 = off)
+  batch_size: 16
+  lr: 3.0e-4
+  weight_decay: 0.05
+  warmup_steps: 2000
+  steps: 40000
+  num_workers: 6
+  val_every_episode: 10       # every Nth episode is held out for validation
+  stationary_speed: 0.5       # windows where the car never goes faster than this (m/s) ...
+  stationary_keep: 0.1        # ... are kept with this probability (they mostly teach "nothing changes")
+  log_every: 100
+  eval_every: 2000
+
+decoder:
+  out_dir: runs/decoder
+  cond_channels: 64
+  block_channels: [128, 256, 384, 512]
+  batch_size: 32
+  lr: 1.0e-4
+  warmup_steps: 1000
+  steps: 150000
+  ema: 0.999
+  cond_noise: 0.3             # noise added to V-JEPA conditioning so it tolerates imperfect predicted latents
+  sample_steps: 20
+  num_workers: 6
+  log_every: 100
+  sample_every: 5000
+
+flow:                         # train_flow.py: generative (rectified-flow) predictor, sharper dreams than `predictor`
+  out_dir: runs/flow
+  base: runs/predictor/best.pt  # deterministic predictor: gives context/stride and the "mean guess" input
+  use_mean: true                # condition on the mean guess; the flow model only has to add the missing detail
+  dim: 512
+  depth: 12
+  heads: 8
+  dropout: 0.1
+  ctx_noise: 0.2                # noise on context latents during training -> robust to its own predictions
+  sample_steps: 10              # Euler steps per predicted frame (more = slower, slightly better)
+  batch_size: 16
+  lr: 2.0e-4
+  weight_decay: 0.05
+  warmup_steps: 1000
+  steps: 30000
+  ema: 0.999
+  num_workers: 6
+  log_every: 100
+  eval_every: 2000
+
+decoder_ft:                   # finetune_decoder.py: teach the decoder to render the predictor's dreams
+  out_dir: runs/decoder_ft_flow  # (runs/decoder_ft = the earlier fine-tune on the deterministic predictor)
+  init: runs/decoder/last.pt  # decoder to start from
+  predictor: runs/flow/best.pt  # whose dreams to learn to render (flow or deterministic checkpoint)
+  temperature: 0.7            # flow predictor only: same setting you render with
+  dream_cache: data/dreams    # generate dreams once and reuse them (flow dreams are too slow to make live)
+  cache_size: 32000           # ~17 GB on disk, ~1.5 h to generate; delete data/dreams/<name> to regenerate
+  horizon: 5                  # dreams 1..5 predictor steps ahead (0.2-1.0 s)
+  real_prob: 0.25             # share of real (non-dreamed) latents, keeps "model sees" sharp
+  cond_noise: 0.1
+  batch_size: 32
+  lr: 5.0e-5
+  warmup_steps: 500
+  steps: 12000                # each cached dream is seen ~7x
+  ema: 0.999
+  num_workers: 6
+  log_every: 100
+  sample_every: 5000
+
+live:
+  town: Town10HD_Opt
+  num_npc_vehicles: 30
+  dream_horizon: 5            # predictor steps ahead shown in the "dream" panel (5 x 0.2 s = 1 s)
+  sample_steps: 8             # DDIM steps for live decoding (lower = faster, softer)
+  window_scale: 2

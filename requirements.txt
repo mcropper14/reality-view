@@ -1,0 +1,13 @@
+# PyTorch with CUDA 12.8 (RTX 50-series): pip install torch --index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0
+transformers==5.25.1
+diffusers==0.43.0
+accelerate==1.16.0
+safetensors==0.8.0
+numpy==2.5.4
+opencv-python==5.1.0.95
+pygame==2.6.1
+PyYAML==6.0.4
+tqdm==4.70.1
+# CARLA Python API: must match your simulator version (0.9.16)
+carla==0.9.16
