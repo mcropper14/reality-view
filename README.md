@@ -12,7 +12,7 @@ steer/throttle/brake ───────────────────�
 ```
 
 The predictor imagines the future in V-JEPA latent space, and the diffusion decoder makes those imaginings visible.
-In **dream mode** CARLA is frozen and you drive entirely inside the model.
+
 
 ![demo](assets/demo.gif)
 
